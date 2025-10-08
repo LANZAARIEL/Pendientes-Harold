@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gestión de Pendientes - Móvil</title>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+<style>
+  body {
+    font-family: 'Segoe UI', sans-serif;
+    margin: 0;
+    background: #f5f6fa;
+  }
+
+  header {
+    text-align: center;
+    padding: 20px;
+    background: #2f80ed;
+    color: white;
+    font-size: 1.5em;
+    font-weight: bold;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+  }
+
+  .container {
+    padding: 15px;
+  }
+
+  /* Secciones */
+  .section-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+
+  .section-card {
+    background: white;
+    border-radius: 12px;
+    padding: 20px;
+    text-align: center;
+    cursor: pointer;
+    box-shadow: 0 3px 6px rgba(0,0,0,0.1);
+    transition: transform 0.2s, box-shadow 0.2s;
+  }
+  .section-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 6px 12px rgba(0,0,0,0.15);
+  }
+  .section-card h3 {
+    margin: 0;
+    font-size: 1em;
+    font-weight: 600;
+    color: #333;
+  }
+  .section-summary {
+    font-size: 0.85em;
+    margin-top: 8px;
+    color: #555;
+  }
+
+  /* Lista de pendientes */
+  .pending-list {
+    margin-top: 20px;
+  }
+  .pending-item {
+    border-radius: 12px;
+    padding: 15px;
+    margin-bottom: 12px;
+    color: #fff;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+    transition: transform 0.2s, opacity 0.2s;
+    opacity: 0;
+    transform: translateY(10px);
+    animation: fadeIn 0.3s forwards;
+  }
+  @keyframes fadeIn {
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .pending-item .info {
+    font-size: 0.95em;
+    margin-bottom: 6px;
+  }
+  .pending-item .detail {
+    font-size: 0.85em;
+    color: #f0f0f0;
+    margin-bottom: 10px;
+  }
+
+  .pending-item .buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .pending-item button {
+    border: none;
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 0.85em;
+    cursor: pointer;
+    flex: 1;
+  }
+
+  .pending-item.red { background: #ff6b6b; }
+  .pending-item.yellow { background: #f7d794; color: #333; }
+  .pending-item.green { background: #6fcf97; }
+
+  .buttons button.done { background: #27ae60; color: white; }
+  .buttons button.reagenda { background: #f39c12; color: white; }
+  .buttons button.delete { background: #c0392b; color: white; }
+
+  /* Botón agregar */
+  .add-btn {
+    position: fixed;
+    bottom: 25px;
+    right: 25px;
+    background: #2f80ed;
+    color: white;
+    border: none;
+    width: 60px;
+    height: 60px;
+    font-size: 2em;
+    border-radius: 50%;
+    cursor: pointer;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+    transition: background 0.2s;
+  }
+  .add-btn:hover { background: #1366d6; }
+
+  /* Modal */
+  .modal {
+    display: none;
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    background: rgba(0,0,0,0.5);
+    justify-content: center;
+    align-items: center;
+  }
+  .modal-content {
+    background: white;
+    border-radius: 12px;
+    padding: 20px;
+    width: 90%;
+    max-width: 400px;
+    animation: slideDown 0.3s ease;
+  }
+  @keyframes slideDown {
+    from { transform: translateY(-50px); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
+  }
+  .modal-content h3 { margin-top: 0; }
+  .modal-content label { display: block; margin-top: 10px; font-weight: 500; }
+  .modal-content select, .modal-content input, .modal-content textarea {
+    width: 100%;
+    padding: 8px;
+    margin-top: 5px;
+    border-radius: 8px;
+    border: 1px solid #ccc;
+    font-size: 0.95em;
+  }
+  .modal-content textarea {
+    resize: none;
+    min-height: 60px;
+  }
+  .modal-content button {
+    margin-top: 15px;
+    width: 100%;
+    padding: 12px;
+    background: #2f80ed;
+    color: white;
+    border: none;
+    border-radius: 10px;
+    font-size: 1em;
+    cursor: pointer;
+  }
+  .modal-content button:hover { background: #1366d6; }
+</style>
+</head>
+<body>
+
+<header>Gestión de Pendientes</header>
+
+<div class="container">
+  <div class="section-grid" id="sections">
+    <div class="section-card" data-section="Administrativo Hansa"><h3>Administrativo Hansa</h3><div class="section-summary" id="sum-Administrativo Hansa"></div></div>
+    <div class="section-card" data-section="CMNyR La Paz"><h3>CMNyR La Paz</h3><div class="section-summary" id="sum-CMNyR La Paz"></div></div>
+    <div class="section-card" data-section="CMNyR El Alto"><h3>CMNyR El Alto</h3><div class="section-summary" id="sum-CMNyR El Alto"></div></div>
+    <div class="section-card" data-section="Oncoservice"><h3>Oncoservice</h3><div class="section-summary" id="sum-Oncoservice"></div></div>
+    <div class="section-card" data-section="Hospital de Clinicas"><h3>Hospital de Clínicas</h3><div class="section-summary" id="sum-Hospital de Clinicas"></div></div>
+    <div class="section-card" data-section="Otros"><h3>Otros</h3><div class="section-summary" id="sum-Otros"></div></div>
+  </div>
+
+  <div class="pending-list" id="pending-list"></div>
+</div>
+
+<button class="add-btn" id="open-modal">+</button>
+
+<div class="modal" id="modal">
+  <div class="modal-content">
+    <h3>Nuevo Pendiente</h3>
+    <label>Tipo</label>
+    <select id="tipo">
+      <option value="Administrativo">Administrativo</option>
+      <option value="Clientes">Clientes</option>
+      <option value="Compras">Compras</option>
+    </select>
+
+    <label>A quien corresponde</label>
+    <select id="corresponde"></select>
+
+    <label>Fecha esperada</label>
+    <input type="date" id="fecha">
+
+    <label>Detalle / Descripción</label>
+    <textarea id="detalle" placeholder="Agregar descripción del pendiente..."></textarea>
+
+    <button id="save">Guardar</button>
+  </div>
+</div>
+
+<script>
+  const firebaseConfig = {
+    apiKey: "AIzaSyCnKAykLneBhvay8D_XC8iPcJ6gfvnpkkU",
+    authDomain: "tareas-y-servicios.firebaseapp.com",
+    projectId: "tareas-y-servicios",
+    storageBucket: "tareas-y-servicios.firebasestorage.app",
+    messagingSenderId: "156318307561",
+    appId: "1:156318307561:web:8ac2ff5b37edf9d0098c78"
+  };
+
+  firebase.initializeApp(firebaseConfig);
+  const db = firebase.firestore();
+
+  const tipoSelect = document.getElementById('tipo');
+  const correspondeSelect = document.getElementById('corresponde');
+  const sections = document.querySelectorAll('.section-card');
+  const pendingList = document.getElementById('pending-list');
+  let currentSection = '';
+
+  const opciones = ["Administrativo Hansa","CMNyR La Paz","CMNyR El Alto","Oncoservice","Hospital de Clinicas","Otros"];
+
+  document.getElementById('open-modal').onclick = () => {
+    document.getElementById('modal').style.display = 'flex';
+    actualizarOpciones();
+  }
+
+  tipoSelect.onchange = actualizarOpciones;
+
+  function actualizarOpciones() {
+    const tipo = tipoSelect.value;
+    correspondeSelect.innerHTML = '';
+    let opts = [];
+    if(tipo === 'Administrativo') opts = ["Administrativo Hansa"];
+    else if(tipo === 'Clientes') opts = opciones.filter(o => o !== "Administrativo Hansa");
+    else opts = opciones;
+    opts.forEach(o => {
+      const option = document.createElement('option');
+      option.value = o;
+      option.textContent = o;
+      correspondeSelect.appendChild(option);
+    });
+  }
+
+  document.getElementById('save').onclick = () => {
+    const fecha = document.getElementById('fecha').value;
+    const detalle = document.getElementById('detalle').value;
+    if(!fecha) { alert("Ingrese la fecha esperada"); return; }
+    const pendiente = {
+      tipo: tipoSelect.value,
+      corresponde: correspondeSelect.value,
+      fechaEsperada: fecha,
+      detalle: detalle,
+      fechaCreacion: new Date().toISOString(),
+      realizado: false
+    };
+    db.collection('pendientes').add(pendiente).then(() => {
+      document.getElementById('modal').style.display = 'none';
+      mostrarPendientes(currentSection);
+      actualizarResumen();
+    });
+  }
+
+  sections.forEach(sec => {
+    sec.onclick = () => {
+      currentSection = sec.dataset.section;
+      mostrarPendientes(currentSection);
+    }
+  });
+
+  function mostrarPendientes(section) {
+    pendingList.innerHTML = '';
+    db.collection('pendientes').where('corresponde','==',section).get().then(snapshot => {
+      snapshot.forEach(doc => {
+        const data = doc.data();
+        const item = document.createElement('div');
+        item.className = 'pending-item';
+        const hoy = new Date();
+        const fechaEsperada = new Date(data.fechaEsperada);
+        if(data.realizado) item.classList.add('green');
+        else if(fechaEsperada < hoy) item.classList.add('red');
+        else item.classList.add('yellow');
+
+        item.innerHTML = `
+          <div class="info">${data.tipo} - ${data.corresponde} - ${data.fechaEsperada}</div>
+          <div class="detail">${data.detalle || ''}</div>
+          <div class="buttons">
+            ${!data.realizado ? `<button class="done">Realizado</button><button class="reagenda">Reagendar</button>` : ''}
+            <button class="delete">Eliminar</button>
+          </div>
+        `;
+
+        const doneBtn = item.querySelector('.done');
+        if(doneBtn) doneBtn.onclick = () => {
+          db.collection('pendientes').doc(doc.id).update({realizado:true}).then(()=>{ mostrarPendientes(section); actualizarResumen(); });
+        }
+        const reagendaBtn = item.querySelector('.reagenda');
+        if(reagendaBtn) reagendaBtn.onclick = () => {
+          const nuevaFecha = prompt("Ingrese nueva fecha (YYYY-MM-DD):", data.fechaEsperada);
+          if(nuevaFecha) db.collection('pendientes').doc(doc.id).update({fechaEsperada:nuevaFecha}).then(()=>{ mostrarPendientes(section); actualizarResumen(); });
+        }
+        const deleteBtn = item.querySelector('.delete');
+        deleteBtn.onclick = () => {
+          if(confirm("Eliminar pendiente?")) db.collection('pendientes').doc(doc.id).delete().then(()=>{ mostrarPendientes(section); actualizarResumen(); });
+        }
+
+        pendingList.appendChild(item);
+      });
+    });
+  }
+
+  function actualizarResumen() {
+    opciones.forEach(section => {
+      db.collection('pendientes').where('corresponde','==',section).get().then(snapshot => {
+        let verde = 0, amarillo = 0, rojo = 0;
+        snapshot.forEach(doc => {
+          const data = doc.data();
+          const hoy = new Date();
+          const fechaEsperada = new Date(data.fechaEsperada);
+          if(data.realizado) verde++;
+          else if(fechaEsperada < hoy) rojo++;
+          else amarillo++;
+        });
+        const sumDiv = document.getElementById(`sum-${section}`);
+        if(sumDiv) sumDiv.textContent = `✔ ${verde}  ⚠ ${amarillo}  ❌ ${rojo}`;
+      });
+    });
+  }
+
+  actualizarResumen();
+  window.onclick = (e) => { if(e.target.id === 'modal') e.target.style.display='none'; }
+</script>
+
+</body>
+</html>
